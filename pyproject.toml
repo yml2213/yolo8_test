@@ -1,0 +1,32 @@
+[project]
+name = "ml-detect"
+version = "0.1.0"
+description = "YOLO/PyTorch object detection on macOS"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "torch",
+    "torchvision",
+    "ultralytics",
+    "numpy",
+    "pillow",
+    "opencv-python",
+    "pyyaml",
+    "tqdm",
+]
+[project.optional-dependencies]
+dev = [
+    "ruff",
+    "pytest",
+    "pytest-cov",
+    "pre-commit",
+    "ipykernel",
+    "matplotlib",
+]
+export = ["build", "twine"] # 可选：打包发布工具
+[project.scripts]
+train = "yourpkg.cli:train"
+infer = "yourpkg.cli:infer"
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
