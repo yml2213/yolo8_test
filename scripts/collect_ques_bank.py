@@ -7,6 +7,8 @@ import csv
 import json
 import math
 from dataclasses import dataclass
+import hashlib
+import re
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -73,6 +75,19 @@ class Cluster:
     members: List[Tuple[str, str]]  # (sample_id, ques_filename)
 
 
+def _icon_id_from_url(url: str) -> str:
+    # 提取 URL 中的文件名（去掉查询串）
+    u = url.split("?")[0]
+    base = Path(u).name  # e.g. 5eba5786b2e146dfb49cd0e7de0fa93b.png
+    stem = base.rsplit(".", 1)[0]
+    # 匹配明显的 hex id
+    m = re.search(r"([0-9a-fA-F]{16,})$", stem)
+    if m:
+        return m.group(1).lower()
+    # 回退：用 URL 的 md5 作为 id
+    return hashlib.md5(u.encode("utf-8")).hexdigest()
+
+
 def collect_bank(root: Path, bank_dir: Path, thr: int = 4) -> Dict[str, Cluster]:
     bank_dir.mkdir(parents=True, exist_ok=True)
     clusters: Dict[str, Cluster] = {}
@@ -80,23 +95,52 @@ def collect_bank(root: Path, bank_dir: Path, thr: int = 4) -> Dict[str, Cluster]
 
     for sample in sorted(p for p in root.iterdir() if p.is_dir()):
         sample_id = sample.name
-        ques_paths = [sample / f"ques_{i}.png" for i in (1, 2, 3)]
-        for qp in ques_paths:
+        meta_path = sample / "meta.json"
+        ques_files: List[str] = []
+        ques_urls: List[str] = []
+        if meta_path.exists():
+            try:
+                meta = json.load(open(meta_path, "r", encoding="utf-8"))
+                ques_files = [str(x) for x in (meta.get("ques") or [])]
+                ques_urls = [str(x) for x in (meta.get("ques_urls") or [])]
+            except Exception:
+                pass
+        # 回退：依旧尝试常见文件名
+        if not ques_files:
+            ques_files = [f"ques_{i}.png" for i in (1, 2, 3)]
+        # 与 URL 对齐（若存在）
+        pairs: List[Tuple[str, str | None]] = []
+        if ques_urls and len(ques_urls) == len(ques_files):
+            pairs = list(zip(ques_files, ques_urls))
+        else:
+            pairs = [(qf, None) for qf in ques_files]
+
+        for qname, qurl in pairs:
+            qp = sample / qname
             if not qp.exists():
                 continue
             img = trim_transparent(imread(qp))
-            h = phash64(img)
-            matched = None
-            for cid in order:
-                c = clusters[cid]
-                if hamming64(h, c.rep_hash) <= thr:
-                    matched = cid
-                    break
-            if matched is None:
-                cid = f"{h:016x}"
-                order.append(cid)
-                clusters[cid] = Cluster(rep_hash=h, rep_img=img, id_hex=cid, members=[])
-            clusters[matched or cid].members.append((sample_id, qp.name))
+
+            # 优先使用 URL 提取的稳定 ID 聚类
+            if qurl:
+                cid = _icon_id_from_url(qurl)
+                if cid not in clusters:
+                    order.append(cid)
+                    clusters[cid] = Cluster(rep_hash=phash64(img), rep_img=img, id_hex=cid, members=[])
+                clusters[cid].members.append((sample_id, qp.name))
+            else:
+                h = phash64(img)
+                matched = None
+                for cid in order:
+                    c = clusters[cid]
+                    if hamming64(h, c.rep_hash) <= thr:
+                        matched = cid
+                        break
+                if matched is None:
+                    cid = f"{h:016x}"
+                    order.append(cid)
+                    clusters[cid] = Cluster(rep_hash=h, rep_img=img, id_hex=cid, members=[])
+                clusters[matched or cid].members.append((sample_id, qp.name))
 
     # 保存代表图与簇信息
     clusters_dir = bank_dir / "clusters"
@@ -118,12 +162,8 @@ def collect_bank(root: Path, bank_dir: Path, thr: int = 4) -> Dict[str, Cluster]
                 w.writerow([sid, q, cid])
 
     clusters_json = bank_dir / "clusters.json"
-    json.dump(
-        {cid: {"members": c.members} for cid, c in clusters.items()},
-        open(clusters_json, "w", encoding="utf-8"),
-        ensure_ascii=False,
-        indent=2,
-    )
+    with open(clusters_json, "w", encoding="utf-8") as f:
+        json.dump({cid: {"members": c.members} for cid, c in clusters.items()}, f, ensure_ascii=False, indent=2)
 
     # 初始化/合并分类标签
     classes_path = bank_dir / "classes.json"
@@ -149,4 +189,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

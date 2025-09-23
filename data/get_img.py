@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import time
+import hashlib
 from pathlib import Path
 from urllib.parse import urlencode, urlparse, parse_qsl, urlunparse
 
@@ -52,6 +53,13 @@ def _join_static(path: str) -> str:
     return f"{base}{path}"
 
 
+def _clean_url(u: str) -> str:
+    u = _join_static(u)
+    # 去掉查询串，规范化
+    p = urlparse(u)
+    return urlunparse((p.scheme, p.netloc, p.path, "", "", ""))
+
+
 def fetch_one(load_url: str, headers: dict[str, str]) -> dict:
     now_cb = str(int(time.time() * 1000))
     url = _update_query_param(load_url, {"callback": f"geetest_{now_cb}"})
@@ -68,14 +76,29 @@ def save_group(data: dict, out_dir: Path, keep_headers: dict[str, str]) -> Path:
     data_obj = data.get("data", {})
     lot = data_obj.get("lot_number", "")
     ts = time.strftime("%Y%m%d_%H%M%S")
-    group_dir = out_dir / f"{ts}_{lot}"
-    group_dir.mkdir(parents=True, exist_ok=True)
-
+    # 规范化 URL，构造稳定组 ID（避免重复保存同一组）
     imgs_path = data_obj.get("imgs", "")
     ques_paths = data_obj.get("ques", []) or []
+    imgs_url = _clean_url(imgs_path)
+    ques_urls = [_clean_url(p) for p in ques_paths]
+    gid_src = "|".join([imgs_url] + ques_urls)
+    gid = hashlib.md5(gid_src.encode("utf-8")).hexdigest()
+    gid8 = gid[:8]
 
-    imgs_url = _join_static(imgs_path)
-    ques_urls = [_join_static(p) for p in ques_paths]
+    # 若已保存过相同组，直接跳过
+    seen_path = out_dir / "_seen_groups.json"
+    seen = {}
+    if seen_path.exists():
+        try:
+            seen = json.load(open(seen_path, "r", encoding="utf-8"))
+        except Exception:
+            seen = {}
+    if gid in seen:
+        # 返回已存在目录
+        return out_dir / seen[gid]
+
+    group_dir = out_dir / f"{ts}_{lot[:8]}_{gid8}"
+    group_dir.mkdir(parents=True, exist_ok=True)
 
     imgs_ext = os.path.splitext(imgs_url.split("?")[0])[1] or ".jpg"
     imgs_file = group_dir / f"imgs{imgs_ext}"
@@ -95,12 +118,17 @@ def save_group(data: dict, out_dir: Path, keep_headers: dict[str, str]) -> Path:
         "ques": saved_ques,
         "imgs_url": imgs_url,
         "ques_urls": ques_urls,
+        "group_id": gid,
         "process_token": data_obj.get("process_token"),
         "payload": data_obj.get("payload"),
         "created_at": ts,
     }
     with open(group_dir / "meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
+    # 更新索引
+    seen[gid] = group_dir.name
+    with open(seen_path, "w", encoding="utf-8") as f:
+        json.dump(seen, f, ensure_ascii=False, indent=2)
     return group_dir
 
 

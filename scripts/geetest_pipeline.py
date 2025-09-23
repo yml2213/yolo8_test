@@ -222,8 +222,14 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
     meta_path = sample_dir / "meta.json"
     meta = json.loads(Path(meta_path).read_text(encoding="utf-8")) if meta_path.exists() else {}
 
-    big = imread(sample_dir / "imgs.jpg")
-    ques_list = [sample_dir / f"ques_{i}.png" for i in (1, 2, 3)]
+    # 兼容不同扩展名：优先读取 meta.json 中的文件名
+    imgs_name = meta.get("imgs", "imgs.jpg") if isinstance(meta, dict) else "imgs.jpg"
+    ques_names = meta.get("ques", []) if isinstance(meta, dict) else []
+    if not ques_names:
+        ques_names = [f"ques_{i}.png" for i in (1, 2, 3)]
+
+    big = imread(sample_dir / imgs_name)
+    ques_list = [sample_dir / q for q in ques_names]
     ques_imgs = [imread(p) for p in ques_list]
 
     # 检测
