@@ -1,402 +1,42 @@
 [
   {
-    "sample_id": "20250921_225742_1a643a579de74a27a557687bbfafe7a8",
-    "n_matches": 3
+    "sample_id": "20250923_141729_70b3aa55_bdc9038c",
+    "n_matches": 1
   },
   {
-    "sample_id": "20250921_225749_abc6cef8136547f5a3a95166e0dc072d",
-    "n_matches": 3
+    "sample_id": "20250923_141733_01ca9160_d05e684a",
+    "n_matches": 0
   },
   {
-    "sample_id": "20250921_225751_8e0c90b4aab446f3afff7e6d9f5476b4",
-    "n_matches": 3
+    "sample_id": "20250923_141736_2cf2231b_f27599dd",
+    "n_matches": 0
   },
   {
-    "sample_id": "20250921_225754_f90f298d53f14df392bf8234afb3b3cd",
-    "n_matches": 3
+    "sample_id": "20250923_141747_0aed9c71_1d66059c",
+    "n_matches": 2
   },
   {
-    "sample_id": "20250921_225757_80dc00b27d974eb9b0960f11fbf1ac9a",
-    "n_matches": 3
+    "sample_id": "20250923_141750_3a164008_62f33f74",
+    "n_matches": 0
   },
   {
-    "sample_id": "20250921_225802_9ec1dbfec374432d8028107a0b7047d6",
-    "n_matches": 3
+    "sample_id": "20250923_141753_83ad23c4_34ffd694",
+    "n_matches": 0
   },
   {
-    "sample_id": "20250921_225805_511c86f4c55f4e71bea2a87c38743143",
-    "n_matches": 3
+    "sample_id": "20250923_141754_32637909_bd109ff5",
+    "n_matches": 0
   },
   {
-    "sample_id": "20250921_225809_b2f8b7837fbf4096af9c0321a90b0501",
-    "n_matches": 3
+    "sample_id": "20250923_141757_509d66f1_7fce278a",
+    "n_matches": 0
   },
   {
-    "sample_id": "20250921_225812_5810fba3049c4522a7b8a36be3968800",
-    "n_matches": 3
+    "sample_id": "20250923_141803_b48fd956_4906641d",
+    "n_matches": 0
   },
   {
-    "sample_id": "20250921_225813_ff32f645886d4499a89e0b3774cb073f",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225814_460a0def988e4df889e557ca1a46b5ca",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225819_b5c7a32ff7a64c84822a3e7b15b1f3f5",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225823_165c6f8656e14f94bcbc20de0e084849",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225832_a5341e8237a34157af6c6aee792fc2b4",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225836_1b9c4f9607ff4f4fa56e653b9f17a7b5",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225837_eea293be4afc4a43884598b285e2e7d9",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225847_260d8b19b7914cfba9ae9ff711d7a6b0",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225848_f408ed13475a4b15b43a88ef30df7f6f",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225850_02445ea99bb74eca9a633ee819c8a8e8",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225856_bd730fb15b18479fbc497bf2c6e1127a",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225859_333423969145408695f98436a9a91cf0",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225903_e44913f2837144728beaeabca26f0f8a",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225909_d13e72369e724a0c9aa98237be9e8153",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225911_4857c1bdf8c949ba8c4dfeff45328cac",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225928_581bf51aecd64d67ada480ebbbe1b3da",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225931_4f63965947944f4cae68cf07fbdc50e6",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225932_d946956531454c7fba2e9e7c9c823b43",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225944_71bc41d4e0564e218105f87e34883bd3",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225948_9a09fff7c27344278f4239ac061a81b9",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225949_ea7473c78d6e483eb1b6f2440383767c",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225951_ff7f35fdab9a4692a6fd98c02b407c8a",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225953_4110a7b607a846dc8e5b6dabf9903192",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225957_d39c2cd93ff14f21aec9e52eb5fd9790",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_225959_d7df2f8e198c4e3e8a577c74d4515392",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230012_2e5b2f01183044ffbb6c92a7d5f6ec82",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230014_226510768fad4f589aa9c8f881e7ca61",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230020_5d04f43cb7814474b7e3e5a4fe0310c5",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230045_e84bd15454d64173a09ac8505c2e0e8f",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230046_fd5b1ee4fc2a47688d9a47d5ac7487cd",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230047_cb0bcbf0b2dd4269b7bdf8bedbc018d9",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230049_f2752e1b6e9040f2a9ef1648f54324c5",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230054_7ee788f696d2488b9e2aa2c087b475b9",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230055_878de22133a449d4b81c5c6b83771fb2",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230059_63080139054a437d81060cd88e40f08b",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230101_f81dfde5dade4e949759cb3eb23c96e5",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230112_e4d353ce3a104d5abdf025a850722b64",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230114_751f81f9fb34478aa5094bca6d0a805b",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230118_2b6bf0d9565b4e93a6156b4ca7e9dc6f",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230121_e8b76143ab28430eb62bdcb7fff13f76",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230125_efa00c0103804bb59625b454bd43be53",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230128_5b08fdbfc58d4cc89a69e81f2de1a79e",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230129_324b77489a35446681e2f1590c04667a",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230138_293c42d2a2394736bc11db06b48c2981",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230139_74dbb15eb9a1445794801842da4d520c",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230141_53bd1b47dbf7440b8cf5874ea29506c7",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230143_226284212dd7409db1e022ea98ba6083",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230153_a05804e9532f4a88a9e7f20d1dfd0ea5",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230155_962b409f09c94fd2bb1dcace3fb7bdd8",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230157_97da0201ff5848238ecc6ab944faa46d",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230158_288f2d6a497b4e23875c94af21e146dd",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230201_358f80272e4d43b297a81a9326c992db",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230203_9f824c475580429a87ccff6323f71488",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230211_5fec777832ac4cc6b53ab517ffa1c357",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230213_9a641d24c1c24458bd7915ac96706ef1",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230215_21bbd916744b49d580d3c6d02bb6246a",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230216_604db8dbfe464ce1834cc97b1084ad74",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230217_6cbd73c032414129b01cb4a618ffaae6",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230219_5130935f307a46d4b4e05ef7776daf56",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230222_9f89e166a0f24725b413263ee3a85b91",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230224_5d1bc0ae40384974968aa6961cc35f26",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230226_363a6335ddfa4504b814b8a91257c920",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230229_d415895b2faf4f6a9a03f27f66aa6484",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230233_2e9e6b0eea6946f28a056217604f76d1",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230236_4f8412c51688431b9ccc807cbace5840",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230238_a4abed51189e4ddbbc73c5ea3cec3cea",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230241_40196512cdcf4187b1c76be258f16a05",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230243_418de69394584281afb19eacbf3f205c",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230245_f8cf4dab7c614cf681f921f426f12ff4",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230248_5ad36bf02a10460faf2b8e5ea0cae57e",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230249_d908c9dc6f1f4fb198be50288fc3aabd",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230252_d2b0a95bbe9d463cb3a768c6f02443b2",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230300_0fee57ef075e4e6e8a6f6fc5849647b7",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230306_824a8b20bc0341a5b39b3804cea7e899",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230308_8be1eda34c3b43d39f12c1f869de68a6",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230311_6afde3851e0a422eae47f0aea63b6fd4",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230314_7a55ef307c0f4c7a9f06ad9a4f169883",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230315_38c617fa699e4ba2ac5549a064ef6df7",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230321_4e99fd7953e745c3b72358dfdfb150c3",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230323_ea5a134ed7be44f98bfd965ed346307c",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230329_561870882e8b4578baea044ff05d13f1",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230333_3123393394d44148aff0d35156595854",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230339_5c74855f7d4f435e840349db9a5162d7",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230341_4cd2624687f641fe93fe35b1a2ee3a6c",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230343_93744c00fb1645649d6e2b76b1e84b01",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230345_3d43f165a0624fe4ad9277800e81a7b0",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230347_1fbdba913d994f98aebcc68e8b369827",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230351_87a3769a810e4bf4b3f3091efb0d8f96",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230352_611e15848e7143bfa0cf39059d0e7bfa",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230400_fc4ae4ddff644fa3967dfccb8275f37c",
-    "n_matches": 3
-  },
-  {
-    "sample_id": "20250921_230401_90b50fc563654f6ab9a30b2220638dd4",
-    "n_matches": 3
+    "sample_id": "20250923_141805_e7ad816d_7eab72ba",
+    "n_matches": 0
   }
 ]
