@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+不拼接方案的端到端基线：
+ - 读取 data/geetest_icon 下的样本
+ - 检测大图中的彩色小图标（优先 YOLO，回退为颜色阈值+连通域）
+ - 使用模板相似度（余弦相似度）在候选框与 ques_* 之间做匹配
+ - 导出 result.json 与可视化图
+
+依赖：opencv-python, numpy, pillow, ultralytics(可选)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import List, Tuple, Optional
+
+import cv2
+import numpy as np
+try:
+    import onnxruntime as ort  # 可选
+except Exception:  # noqa: BLE001
+    ort = None
+
+
+@dataclass
+class BBox:
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+
+    def clip(self, w: int, h: int) -> "BBox":
+        return BBox(
+            max(0, self.x1),
+            max(0, self.y1),
+            min(w - 1, self.x2),
+            min(h - 1, self.y2),
+        )
+
+    def as_list(self) -> List[int]:
+        return [int(self.x1), int(self.y1), int(self.x2), int(self.y2)]
+
+    def cxcy(self) -> Tuple[int, int]:
+        return ((self.x1 + self.x2) // 2, (self.y1 + self.y2) // 2)
+
+    def area(self) -> int:
+        return max(0, self.x2 - self.x1) * max(0, self.y2 - self.y1)
+
+
+def imread(path: Path) -> np.ndarray:
+    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    if img is None:
+        raise FileNotFoundError(f"无法读取图片: {path}")
+    return img
+
+
+def to_gray(img: np.ndarray) -> np.ndarray:
+    if img.ndim == 2:
+        return img
+    if img.shape[2] == 4:
+        # 处理带 alpha 的 PNG：用 alpha 做权重，融合到灰度
+        b, g, r, a = cv2.split(img)
+        rgb = cv2.merge([b, g, r])
+        gray = cv2.cvtColor(rgb, cv2.COLOR_BGR2GRAY)
+        a_norm = a.astype(np.float32) / 255.0
+        gray = (gray.astype(np.float32) * a_norm).astype(np.uint8)
+        return gray
+    return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+
+def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
+    a = a.astype(np.float32).reshape(-1)
+    b = b.astype(np.float32).reshape(-1)
+    # 标准化到零均值/单位范数，增强形状相似性
+    a = a - a.mean()
+    b = b - b.mean()
+    na = np.linalg.norm(a) + 1e-6
+    nb = np.linalg.norm(b) + 1e-6
+    return float(np.dot(a, b) / (na * nb))
+
+
+def yolo_detect(image_bgr: np.ndarray, weights: str, device: str = "cpu", conf: float = 0.25) -> List[BBox]:
+    try:
+        from ultralytics import YOLO
+    except Exception as e:
+        raise RuntimeError("未安装 ultralytics，或导入失败：" + str(e))
+
+    model = YOLO(weights)
+    results = model(image_bgr, device=device, conf=conf)
+    boxes = results[0].boxes.xyxy.cpu().numpy().astype(int)
+    bboxes: List[BBox] = []
+    for x1, y1, x2, y2 in boxes:
+        bboxes.append(BBox(int(x1), int(y1), int(x2), int(y2)))
+    return bboxes
+
+
+def color_detect(image_bgr: np.ndarray, expect_n: int = 3) -> List[BBox]:
+    """颜色阈值 + 连通域的简单检测回退。
+    思路：图标为高饱和/纯色块，背景复杂，先用 HSV 过滤高 S/V，再形态学处理，取面积较大的连通域。
+    """
+    h, w = image_bgr.shape[:2]
+    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+    H, S, V = cv2.split(hsv)
+
+    # 高饱和 & 亮度阈值（经验值，可调）
+    mask = ((S > 80) & (V > 80)).astype(np.uint8) * 255
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+
+    cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cands: List[Tuple[BBox, int]] = []
+    for c in cnts:
+        x, y, w0, h0 = cv2.boundingRect(c)
+        bbox = BBox(x, y, x + w0, y + h0)
+        area = bbox.area()
+        if area < 400:  # 过滤太小的噪声
+            continue
+        # 填充率过滤
+        rect_mask = np.zeros((h, w), dtype=np.uint8)
+        cv2.drawContours(rect_mask, [c], -1, color=255, thickness=-1)
+        fill = rect_mask[y : y + h0, x : x + w0].sum() / 255
+        fill_ratio = fill / max(1, area)
+        if fill_ratio < 0.25:
+            continue
+        cands.append((bbox, area))
+
+    # 取面积前 expect_n 个
+    cands.sort(key=lambda t: t[1], reverse=True)
+    bboxes = [b for b, _ in cands[: expect_n * 2]]
+
+    # 若数量过多，尝试基于位置去重（中心点之间的最小距离）
+    dedup: List[BBox] = []
+    min_dist = max(10, int(0.05 * max(h, w)))
+    for b in bboxes:
+        cx, cy = b.cxcy()
+        if all(math.hypot(cx - bx, cy - by) > min_dist for bx, by in (bb.cxcy() for bb in dedup)):
+            dedup.append(b)
+        if len(dedup) >= expect_n:
+            break
+    return [bb.clip(w, h) for bb in dedup]
+
+
+def crop(image: np.ndarray, bbox: BBox) -> np.ndarray:
+    return image[bbox.y1 : bbox.y2, bbox.x1 : bbox.x2]
+
+
+def match_icon(crop_img: np.ndarray, ques_img: np.ndarray, size: int = 64) -> float:
+    g1 = to_gray(crop_img)
+    g2 = to_gray(ques_img)
+    g1 = cv2.resize(g1, (size, size), interpolation=cv2.INTER_AREA)
+    g2 = cv2.resize(g2, (size, size), interpolation=cv2.INTER_AREA)
+    return cosine_similarity(g1, g2)
+
+
+def to_rgb3(img: np.ndarray) -> np.ndarray:
+    if img.ndim == 2:
+        return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+    if img.shape[2] == 4:
+        b, g, r, a = cv2.split(img)
+        alpha = (a.astype(np.float32) / 255.0)[..., None]
+        rgb = cv2.merge([b, g, r]).astype(np.float32)
+        white = np.full_like(rgb, 255, dtype=np.float32)
+        out = rgb * alpha + white * (1.0 - alpha)
+        return out.astype(np.uint8)
+    return img[:, :, :3]
+
+
+def softmax(x: np.ndarray) -> np.ndarray:
+    x = x - x.max(axis=1, keepdims=True)
+    ex = np.exp(x)
+    return ex / (ex.sum(axis=1, keepdims=True) + 1e-9)
+
+
+class OnnxClassifier:
+    def __init__(self, onnx_path: str, classes_file: str):
+        if ort is None:
+            raise RuntimeError("未安装 onnxruntime，无法使用 ONNX 分类器")
+        self.sess = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])  # 兼容性优先
+        with open(classes_file, "r", encoding="utf-8") as f:
+            self.classes = [ln.strip() for ln in f if ln.strip()]
+        self.in_name = self.sess.get_inputs()[0].name
+
+    def preprocess(self, img: np.ndarray) -> np.ndarray:
+        img = to_rgb3(img)
+        img = cv2.resize(img, (128, 128), interpolation=cv2.INTER_AREA)
+        x = img.astype(np.float32) / 255.0
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        x = (x - mean) / std
+        x = x.transpose(2, 0, 1)[None, ...]
+        return x
+
+    def predict(self, img: np.ndarray) -> tuple[int, float]:
+        x = self.preprocess(img)
+        out = self.sess.run(None, {self.in_name: x})[0]
+        prob = softmax(out).astype(np.float32)
+        idx = int(prob.argmax(axis=1)[0])
+        p = float(prob[0, idx])
+        return idx, p
+
+
+def visualize(image_bgr: np.ndarray, matches: List[dict]) -> np.ndarray:
+    vis = image_bgr.copy()
+    for m in matches:
+        x1, y1, x2, y2 = m["bbox"]
+        cx, cy = m["center"]
+        label = m["ques"]
+        cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        cv2.circle(vis, (cx, cy), 6, (0, 0, 255), -1)
+        cv2.putText(vis, label, (x1, max(10, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+    return vis
+
+
+def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], device: str,
+                   cls: Optional[OnnxClassifier] = None) -> dict:
+    meta_path = sample_dir / "meta.json"
+    meta = json.loads(Path(meta_path).read_text(encoding="utf-8")) if meta_path.exists() else {}
+
+    big = imread(sample_dir / "imgs.jpg")
+    ques_list = [sample_dir / f"ques_{i}.png" for i in (1, 2, 3)]
+    ques_imgs = [imread(p) for p in ques_list]
+
+    # 检测
+    if det_weights:
+        try:
+            boxes = yolo_detect(big, det_weights, device=device)
+        except Exception as e:
+            print(f"[WARN] YOLO 检测失败，回退颜色检测：{e}")
+            boxes = color_detect(big)
+    else:
+        boxes = color_detect(big)
+
+    if not boxes:
+        print(f"[WARN] {sample_dir.name}: 未找到候选框")
+        boxes = []
+
+    matches: List[dict] = []
+    crops = [crop(big, b) for b in boxes]
+    if cls is None:
+        # 模板相似度匹配
+        scores = np.zeros((len(ques_imgs), len(crops)), dtype=np.float32)
+        for i, q in enumerate(ques_imgs):
+            for j, c in enumerate(crops):
+                scores[i, j] = match_icon(c, q)
+        used = set()
+        for i, q_path in enumerate(ques_list):
+            if len(crops) == 0:
+                break
+            j_best = int(np.argmax(scores[i]))
+            order = list(np.argsort(-scores[i]))
+            j_sel = next((j for j in order if j not in used), j_best)
+            used.add(j_sel)
+            b = boxes[j_sel]
+            matches.append({
+                "ques": q_path.name,
+                "center": list(b.cxcy()),
+                "bbox": b.as_list(),
+                "score": float(scores[i, j_sel]),
+            })
+    else:
+        # ONNX 分类：先分类 ques 与 crops，再按类别名匹配
+        ques_pred = [cls.predict(q)[0] for q in ques_imgs]
+        crop_pred = [cls.predict(c) for c in crops]  # (idx, prob)
+        for i, q_path in enumerate(ques_list):
+            label_idx = ques_pred[i]
+            best = (-1.0, None, None)
+            for j, (idx, prob) in enumerate(crop_pred):
+                if idx != label_idx:
+                    continue
+                if prob > best[0]:
+                    best = (prob, j, boxes[j])
+            if best[1] is None:
+                continue
+            prob, j_sel, b = best
+            matches.append({
+                "ques": q_path.name,
+                "center": list(b.cxcy()),
+                "bbox": b.as_list(),
+                "score": float(prob),
+                "class": cls.classes[label_idx],
+            })
+
+    # 输出
+    out_dir.mkdir(parents=True, exist_ok=True)
+    vis = visualize(big, matches)
+    cv2.imwrite(str(out_dir / "vis.jpg"), vis)
+    result = {
+        "sample_id": sample_dir.name,
+        "ques": [p.name for p in ques_list],
+        "matches": matches,
+        "meta": meta,
+    }
+    (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Geetest icon 验证码 - 不拼接管线（检测+匹配）")
+    parser.add_argument("--root", default="data/geetest_icon", help="样本根目录")
+    parser.add_argument("--out", default="runs/geetest_infer", help="输出目录")
+    parser.add_argument("--det-weights", default="", help="YOLO 权重路径，留空则使用颜色阈值回退")
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--cls-onnx", default="", help="可选：分类器 ONNX 文件路径")
+    parser.add_argument("--cls-classes", default="", help="可选：分类器 classes.txt 路径")
+    parser.add_argument("--limit", type=int, default=0, help="最多处理的样本数，0 表示全部")
+    args = parser.parse_args()
+
+    root = Path(args.root)
+    out_root = Path(args.out)
+    det_weights = args.det_weights or None
+
+    # 遍历子目录
+    items = sorted([p for p in root.iterdir() if p.is_dir()])
+    if args.limit:
+        items = items[: args.limit]
+
+    # 构建分类器（可选）
+    cls = None
+    if args.cls_onnx:
+        if not ort:
+            raise RuntimeError("未安装 onnxruntime，无法使用 --cls-onnx")
+        if not args.cls_classes:
+            raise ValueError("使用 --cls-onnx 时需同时提供 --cls-classes")
+        cls = OnnxClassifier(args.cls_onnx, args.cls_classes)
+
+    summaries = []
+    for p in items:
+        out_dir = out_root / p.name
+        try:
+            res = process_sample(p, out_dir, det_weights, args.device, cls=cls)
+            summaries.append({"sample_id": p.name, "n_matches": len(res.get("matches", []))})
+            print(f"[OK] {p.name}: 输出 -> {out_dir}")
+        except Exception as e:
+            print(f"[ERR] {p.name}: {e}")
+            summaries.append({"sample_id": p.name, "error": str(e)})
+
+    # 写汇总
+    out_root.mkdir(parents=True, exist_ok=True)
+    (out_root / "summary.json").write_text(json.dumps(summaries, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"完成：{len(summaries)} 个样本，详情见 {out_root}")
+
+
+if __name__ == "__main__":
+    main()

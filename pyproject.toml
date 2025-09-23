@@ -14,6 +14,7 @@ dependencies = [
     "pyyaml",
     "tqdm",
 ]
+
 [project.optional-dependencies]
 dev = [
     "ruff",
@@ -23,10 +24,18 @@ dev = [
     "ipykernel",
     "matplotlib",
 ]
-export = ["build", "twine"] # 可选：打包发布工具
+export = ["build", "twine"]
+
 [project.scripts]
-train = "yourpkg.cli:train"
-infer = "yourpkg.cli:infer"
+train = "ml_detect.cli:train"
+infer = "ml_detect.cli:infer"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ml_detect"]
+
+[tool.hatch.build]
+exclude = ["data", "runs", "assets", "scripts", "tests"]
