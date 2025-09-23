@@ -1,0 +1,29 @@
+{
+  "sample_id": "20250923_141753_83ad23c4_34ffd694",
+  "ques": [
+    "ques_1.png",
+    "ques_2.png",
+    "ques_3.png"
+  ],
+  "matches": [],
+  "meta": {
+    "lot_number": "83ad23c457234fb581f5f656fc839ec0",
+    "captcha_type": "icon",
+    "imgs": "imgs.jpg",
+    "ques": [
+      "ques_1.png",
+      "ques_2.png",
+      "ques_3.png"
+    ],
+    "imgs_url": "https://static.geetest.com/captcha_v4/policy/2e3ae00592ad47bca73003112da7695c/icon/199212/2025-09-23T13/abd46fe0114d40debb32a1a6cd3fd601.jpg",
+    "ques_urls": [
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/a73834bf8a8d4b46b775a84a696963cb.png",
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/5c1676383a5b4ffaa41b59bfdf77c2c4.png",
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/c75090e4c3fe4ff6ac4b1f090f990faf.png"
+    ],
+    "group_id": "34ffd694722ce924b71db50047605994",
+    "process_token": "9f8c937c228d32107c1d9c991dadebae5a5aa95e0ca26e218a10f2c42834154d",
+    "payload": "AgFD8gWUUuHFx-XvpP7J2fD8xdMfQ7BwkfyYN64jLKioSfLnIo_AQvTG8a66xalGf8lCChvXsEZEosDmZILxwEICF3A7JivQR6e7jqMZ_hUan6Nna66c7I54N_Ec1P6KLgLiIGiRU2G7Cg4x1vzjB9A6Kr0U_DJlrX4IHsJz_aa6AU-YPvUqQ7-mqhqdfQ_lTc7tvdxLAsnoi9yWAg_vluuTvgpI2VmqMeUF_FqufMsWZmcB3fzr280EOl77kE13SJ5X5H_kg4lO-AoED5vUXm_sy3Keo4lYj38PzvM4y9Ql-SLqCNyYdK6hxlkiCCVAAciiHZFet3AxOUZcPVaz0BOtHvPCpyQc1ZcujzOOPSHTRCuDKhGs3gz_QLMwxTBqhq_iUrd9ROg-gx1Hn1I8Bcl_Dlh7oF03727HnSqwyV7-82knUsr7hTOwZQk0722wolKrOU8Ymzs7ZtbVe6HkkevUPGfEL99idFBDrl3I5xFBNlmWDSzIitRiYMO4ZbDk7IQ-7BXdQ1Q1leAvsr6nzfITzb49dDhB2RaKnRC06bZtbevV1OxKAAoSoZJUfvcCaF4HRSq6L8dyWPEOfb2m_mGSy_7T97B1yncaD1avLA0hq56TFhhbHaGlFz7D5CMLz5JwMIz1SzN-EqdJZ8kVBPeBW139NRriw2GZ-y7i1PGS5XbJAgtANg6D3yC8t2aPBfn-BvUgvsArRkN3PoOMHZurJIWVsmA9ynKGcY-IR0rLdJHuO4dhVvXFvdU0ySa75fPPp2UueF6Bb-cXtInIXfwTHXUhOywwmrOp-zdy8nSZOrud62GuWQ5l_TTJfC9OYICwplqmMlRgfYNqhpN15t7E30fT8ewWYIT6Mt5QNnRWt0hQEVfG5atMsx8RCsQk1G3GT3RuiiGcQcUgxNtwpNETp1CBEu5Cxayh5HJFyHH59tdgBth5VU6E5u3X5UL4",
+    "created_at": "20250923_141753"
+  }
+}

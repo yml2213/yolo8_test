@@ -107,8 +107,8 @@ def color_detect(image_bgr: np.ndarray, expect_n: int = 3) -> List[BBox]:
     hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
     H, S, V = cv2.split(hsv)
 
-    # 高饱和 & 亮度阈值（经验值，可调）
-    mask = ((S > 80) & (V > 80)).astype(np.uint8) * 255
+    # 高饱和 & 亮度阈值（放宽一些）
+    mask = ((S > 60) & (V > 60)).astype(np.uint8) * 255
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel, iterations=1)
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
@@ -130,9 +130,9 @@ def color_detect(image_bgr: np.ndarray, expect_n: int = 3) -> List[BBox]:
             continue
         cands.append((bbox, area))
 
-    # 取面积前 expect_n 个
+    # 取面积前若干个
     cands.sort(key=lambda t: t[1], reverse=True)
-    bboxes = [b for b, _ in cands[: expect_n * 2]]
+    bboxes = [b for b, _ in cands[: max(6, expect_n * 3)]]
 
     # 若数量过多，尝试基于位置去重（中心点之间的最小距离）
     dedup: List[BBox] = []
@@ -144,6 +144,60 @@ def color_detect(image_bgr: np.ndarray, expect_n: int = 3) -> List[BBox]:
         if len(dedup) >= expect_n:
             break
     return [bb.clip(w, h) for bb in dedup]
+
+
+def edge_detect(image_bgr: np.ndarray, expect_n: int = 3) -> List[BBox]:
+    """基于边缘的回退：适配黑白图标。"""
+    h, w = image_bgr.shape[:2]
+    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+    blur = cv2.GaussianBlur(gray, (5, 5), 0)
+    edges = cv2.Canny(blur, 60, 150)
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    mask = cv2.dilate(edges, kernel, iterations=2)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=2)
+
+    cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cands: List[Tuple[BBox, int]] = []
+    img_area = h * w
+    for c in cnts:
+        x, y, w0, h0 = cv2.boundingRect(c)
+        bb = BBox(x, y, x + w0, y + h0)
+        area = bb.area()
+        if area < 300 or area > 0.2 * img_area:
+            continue
+        aspect = w0 / max(1, h0)
+        if aspect < 0.4 or aspect > 2.5:
+            continue
+        cands.append((bb, area))
+
+    cands.sort(key=lambda t: t[1], reverse=True)
+    bboxes = [b for b, _ in cands[: max(6, expect_n * 3)]]
+
+    dedup: List[BBox] = []
+    min_dist = max(10, int(0.05 * max(h, w)))
+    for b in bboxes:
+        cx, cy = b.cxcy()
+        if all(math.hypot(cx - bx, cy - by) > min_dist for bx, by in (bb.cxcy() for bb in dedup)):
+            dedup.append(b)
+        if len(dedup) >= expect_n:
+            break
+    return [bb.clip(w, h) for bb in dedup]
+
+
+def union_detect(image_bgr: np.ndarray, expect_n: int = 3) -> List[BBox]:
+    """颜色与边缘并联，提升鲁棒性。"""
+    boxes = color_detect(image_bgr, expect_n=expect_n * 2) + edge_detect(image_bgr, expect_n=expect_n * 2)
+    # 简易合并：基于中心点去重
+    h, w = image_bgr.shape[:2]
+    dedup: List[BBox] = []
+    min_dist = max(10, int(0.05 * max(h, w)))
+    for b in boxes:
+        cx, cy = b.cxcy()
+        if all(math.hypot(cx - bx, cy - by) > min_dist for bx, by in (bb.cxcy() for bb in dedup)):
+            dedup.append(b)
+        if len(dedup) >= expect_n:
+            break
+    return dedup
 
 
 def crop(image: np.ndarray, bbox: BBox) -> np.ndarray:
@@ -218,7 +272,8 @@ def visualize(image_bgr: np.ndarray, matches: List[dict]) -> np.ndarray:
 
 
 def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], device: str,
-                   cls: Optional[OnnxClassifier] = None) -> dict:
+                   cls: Optional[OnnxClassifier] = None,
+                   det_mode: str = "union", cand_k: int = 6, save_cands: bool = False) -> dict:
     meta_path = sample_dir / "meta.json"
     meta = json.loads(Path(meta_path).read_text(encoding="utf-8")) if meta_path.exists() else {}
 
@@ -238,9 +293,14 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
             boxes = yolo_detect(big, det_weights, device=device)
         except Exception as e:
             print(f"[WARN] YOLO 检测失败，回退颜色检测：{e}")
-            boxes = color_detect(big)
+            boxes = union_detect(big, expect_n=3)
     else:
-        boxes = color_detect(big)
+        if det_mode == "hsv":
+            boxes = color_detect(big, expect_n=3)
+        elif det_mode == "edge":
+            boxes = edge_detect(big, expect_n=3)
+        else:
+            boxes = union_detect(big, expect_n=3)
 
     if not boxes:
         print(f"[WARN] {sample_dir.name}: 未找到候选框")
@@ -292,8 +352,21 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
                 "class": cls.classes[label_idx],
             })
 
-    # 输出
+    # 输出目录
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    # 可选保存候选框调试图
+    if save_cands:
+        if boxes:
+            dbg = big.copy()
+            for b in boxes:
+                x1, y1, x2, y2 = b.as_list()
+                cv2.rectangle(dbg, (x1, y1), (x2, y2), (255, 0, 0), 2)
+            ok = cv2.imwrite(str(out_dir / "cands.jpg"), dbg)
+            if not ok:
+                print(f"[WARN] {sample_dir.name}: 保存 cands.jpg 失败")
+        else:
+            cv2.imwrite(str(out_dir / "cands_none.jpg"), big)
     vis = visualize(big, matches)
     cv2.imwrite(str(out_dir / "vis.jpg"), vis)
     result = {
@@ -314,6 +387,9 @@ def main():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--cls-onnx", default="", help="可选：分类器 ONNX 文件路径")
     parser.add_argument("--cls-classes", default="", help="可选：分类器 classes.txt 路径")
+    parser.add_argument("--det-mode", default="union", choices=["hsv", "edge", "union"], help="无YOLO时的候选检测模式")
+    parser.add_argument("--cand-k", type=int, default=6, help="保存候选数量上限（调试用）")
+    parser.add_argument("--save-cands", action="store_true", help="保存候选框调试图 cands.jpg")
     parser.add_argument("--limit", type=int, default=0, help="最多处理的样本数，0 表示全部")
     args = parser.parse_args()
 
@@ -339,7 +415,8 @@ def main():
     for p in items:
         out_dir = out_root / p.name
         try:
-            res = process_sample(p, out_dir, det_weights, args.device, cls=cls)
+            res = process_sample(p, out_dir, det_weights, args.device, cls=cls,
+                                 det_mode=args.det_mode, cand_k=args.cand_k, save_cands=args.save_cands)
             summaries.append({"sample_id": p.name, "n_matches": len(res.get("matches", []))})
             print(f"[OK] {p.name}: 输出 -> {out_dir}")
         except Exception as e:

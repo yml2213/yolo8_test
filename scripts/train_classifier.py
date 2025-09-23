@@ -14,12 +14,22 @@ from torchvision import datasets, models
 from tqdm import tqdm
 
 
-def build_loaders(root: Path, size: int = 128, batch: int = 64):
-    transform = T.Compose([
-        T.Resize((size, size)),
-        T.ToTensor(),
-        T.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
-    ])
+def build_loaders(root: Path, size: int = 128, batch: int = 64, augment: bool = False):
+    if augment:
+        transform = T.Compose([
+            T.RandomResizedCrop(size, scale=(0.8, 1.0)),
+            T.RandomRotation(degrees=15),
+            T.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.05),
+            T.RandomHorizontalFlip(p=0.3),
+            T.ToTensor(),
+            T.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+        ])
+    else:
+        transform = T.Compose([
+            T.Resize((size, size)),
+            T.ToTensor(),
+            T.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
+        ])
     dataset = datasets.ImageFolder(root=str(root), transform=transform)
     total = len(dataset)
     train_size = int(total * 0.9)
@@ -31,14 +41,24 @@ def build_loaders(root: Path, size: int = 128, batch: int = 64):
     return dataset.classes, train_loader, val_loader
 
 
-def create_model(arch: str, num_classes: int):
+def create_model(arch: str, num_classes: int, pretrained: bool = True):
     arch = arch.lower()
-    if arch == "resnet18":
-        model = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)
-    elif arch == "resnet50":
-        model = models.resnet50(weights=models.ResNet50_Weights.DEFAULT)
-    else:
-        model = models.resnet101(weights=models.ResNet101_Weights.DEFAULT)
+    try:
+        if arch == "resnet18":
+            model = models.resnet18(weights=(models.ResNet18_Weights.DEFAULT if pretrained else None))
+        elif arch == "resnet50":
+            model = models.resnet50(weights=(models.ResNet50_Weights.DEFAULT if pretrained else None))
+        else:
+            model = models.resnet101(weights=(models.ResNet101_Weights.DEFAULT if pretrained else None))
+    except Exception as e:
+        # 网络受限或证书问题时，回退为不加载预训练
+        print("加载预训练权重失败，回退为随机初始化：", e)
+        if arch == "resnet18":
+            model = models.resnet18(weights=None)
+        elif arch == "resnet50":
+            model = models.resnet50(weights=None)
+        else:
+            model = models.resnet101(weights=None)
     in_f = model.fc.in_features
     model.fc = nn.Linear(in_f, num_classes)
     return model
@@ -51,13 +71,23 @@ def main():
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--batch", type=int, default=64)
     parser.add_argument("--lr", type=float, default=0.01)
-    parser.add_argument("--device", default="cuda:0" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
+    parser.add_argument("--device", default=None)
     parser.add_argument("--out", default="models", type=Path)
     parser.add_argument("--no-onnx", action="store_true")
+    parser.add_argument("--no-pretrained", action="store_true", help="不加载预训练权重（离线/无网环境建议开启）")
+    parser.add_argument("--augment", action="store_true", help="启用数据增强（建议合成或样本少时使用）")
     args = parser.parse_args()
+    # 解析设备：避免在默认值处引用 torch（函数内有 import torch.onnx 会导致局部遮蔽）
+    if args.device is None:
+        if torch.cuda.is_available():
+            args.device = "cuda:0"
+        elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            args.device = "mps"
+        else:
+            args.device = "cpu"
 
-    classes, train_loader, val_loader = build_loaders(args.data, batch=args.batch)
-    model = create_model(args.arch, num_classes=len(classes)).to(args.device)
+    classes, train_loader, val_loader = build_loaders(args.data, batch=args.batch, augment=args.augment)
+    model = create_model(args.arch, num_classes=len(classes), pretrained=not args.no_pretrained).to(args.device)
     optimizer = torch.optim.SGD(model.parameters(), lr=args.lr, momentum=0.9, weight_decay=1e-3)
     scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=7, gamma=0.1)
     loss_fn = nn.CrossEntropyLoss()
@@ -106,9 +136,10 @@ def main():
 
     if not args.no_onnx:
         try:
-            import torch.onnx
+            import importlib
+            torch_onnx = importlib.import_module("torch.onnx")
             dummy = torch.randn(1, 3, 128, 128).to(args.device)
-            torch.onnx.export(
+            torch_onnx.export(
                 model,
                 dummy,
                 str(args.out / "best_classifier.onnx"),

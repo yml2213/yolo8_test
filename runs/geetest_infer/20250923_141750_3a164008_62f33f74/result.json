@@ -1,0 +1,29 @@
+{
+  "sample_id": "20250923_141750_3a164008_62f33f74",
+  "ques": [
+    "ques_1.png",
+    "ques_2.png",
+    "ques_3.png"
+  ],
+  "matches": [],
+  "meta": {
+    "lot_number": "3a1640083ebc4532ac972ed346441932",
+    "captcha_type": "icon",
+    "imgs": "imgs.jpg",
+    "ques": [
+      "ques_1.png",
+      "ques_2.png",
+      "ques_3.png"
+    ],
+    "imgs_url": "https://static.geetest.com/captcha_v4/policy/2e3ae00592ad47bca73003112da7695c/icon/199212/2025-09-23T13/012f7df8090a408986b73fc26d9a26f8.jpg",
+    "ques_urls": [
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/5c94336e9dda45cab5b9fac5bcf5846b.png",
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/6fe8330129794b7589ae83f03947bd9e.png",
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/9b30f6b30b1340e89409e39dcf9097f8.png"
+    ],
+    "group_id": "62f33f74b57f5da9ec96e38f429b9d2e",
+    "process_token": "be532a3297fadbb856f15d55725e61215f99a92589ded65055b421bd6ded839e",
+    "payload": "AgFD8gWUUuHFx-XvpP7J2WpwRYslquIARrIuRwBz8sx5xTYHLoCbuUEGGFOXut5Kr09GH4HkyptgnuXWdb_tEsL2sYMkMWsbVQP2mtGpxxKgdXEjDxdKgz3gDpRKAI9XUrJIXwRhPWeIonxCZ2ZLy_u5rc3v8LuNB_i_LM9z2kuMK8bKuGIrPvY37O8-_YLd9no-gIXUlDbN16_iK-6eZl06vbkjJBByi6zFm_J7b8uTc_RFRp_YuCUzqhYYGSJFsDtGgaydT57SWaMrD42T6aMR2LVlWwGSd8IklPEh_jxhg2VlNDiI1alMI0J1evwN56098QHvJyNtevplWXnOhnTIXoBBTma4JKPPLHrz4uEDYjGKwv7yFmsXTLeKmYUSVVT3O0kZuVuPSzUxGnx9wQXK-iN4V_TBqqpfz-s8PxnqeA-0Xo02dOGj6D4aRupv-ZUEDhv22BwVU1ecPk6oWcb57NurijpL9x4pyu4sKlA1kxEN4f0oV4cVRYxBK616RDoGwplZMveoDdyvFdDN558C_-z7M1lNVDnbLjoItt0z8UE2Wuo9633OdXntrUodXfi2bG-3h_L3zAyhrLBWKki9LEbkqxce5Tidws80HbU3ICMf22CVpy9gOt4j6pdfWrZgWoBrEqCZ70uAADHUIKP0eFj7DqEBo9IXWjwnvVxWK_r0xBxIbwihB2CJ8vRjXmqBJvZHADqsSrwvJvEOmFwBB_Z3lOIxbcKigFUPzjmZYD48IkfVNWq-UYjftmXirgF1ht3rJAjgE0_oTL2DHGNrAah2kplELerTNHRY3FCRko8WmtgyBfb0cxebz_VC3AT8VH_8zJye8gDcUM48rhSeiv-xttpnf6knWZC4LLk3Yqov6DIh_qceTfeFaGHKW76GT4BzGnwFc5XF3eqSK7BmQD557JljptrMFvVf5Mcft3zggSzD1gzuGC3-aLX_LsbZmBBEVzVe8d0eTlrTtA==",
+    "created_at": "20250923_141750"
+  }
+}

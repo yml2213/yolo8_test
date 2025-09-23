@@ -1,0 +1,45 @@
+{
+  "sample_id": "20250923_141729_70b3aa55_bdc9038c",
+  "ques": [
+    "ques_1.png",
+    "ques_2.png",
+    "ques_3.png"
+  ],
+  "matches": [
+    {
+      "ques": "ques_3.png",
+      "center": [
+        205,
+        122
+      ],
+      "bbox": [
+        179,
+        95,
+        231,
+        149
+      ],
+      "score": 0.10131152719259262,
+      "class": "大炮"
+    }
+  ],
+  "meta": {
+    "lot_number": "70b3aa558ee74421b1fe416bee5f2d08",
+    "captcha_type": "icon",
+    "imgs": "imgs.jpg",
+    "ques": [
+      "ques_1.png",
+      "ques_2.png",
+      "ques_3.png"
+    ],
+    "imgs_url": "https://static.geetest.com/captcha_v4/policy/2e3ae00592ad47bca73003112da7695c/icon/199212/2025-09-23T13/fecf54f99b59404d849c0502ccc20588.jpg",
+    "ques_urls": [
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/296e0282445746459faad9dd3ae9aef1.png",
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/20d87655a7ab417d974de48d519f4b0b.png",
+      "https://static.geetest.com/nerualpic/original_icon_pic/icon_20201215/eda6d895ceb04d4ea3e89c26f6787d91.png"
+    ],
+    "group_id": "bdc9038c8ae6047e77819cd9f5a0cbb6",
+    "process_token": "9dc9bed3205ef9b99c0a60d257447f5ae8db1614fc497313258039a866fef0f9",
+    "payload": "AgFD8gWUUuHFx-XvpP7J2cczuU-ETY7hF1MKjOEF-PJoGQEhCWH62uJ8zCePszQZhK6wEVSVzv5sIfaPOWNxgdyjEM5-FFI4pdn2iLHhIrkq-u0c8qLCLCQgTaz1xI6xx9cmXqVS1Z-g5nZMK0V2hxDanNVSkVF4ZC-f0CgDTuig3IUywSki5iNGFQ5vItu98nUDoektGwMdtBvSpSRc_Y0UKOO82FHHAzfQX37X0XXWgtj1SycPoZADRc3jBVfa_8Y9MPMo-fHnOpMjBX9KnCsKVgC1q982EuOTSh7A4C9IUgHQZvNxK_hnawHpG_awWRx6H7imMzLHrYsRjXcjSPGmduCyXebGG0P-1O_-EBVAtD91Hl9q5remWFeD_Tf_2yNH8tvyFuI4c_1Fwmwudg-vshpe14xq_Hn9oDOcOXibQAGAm8DzBgBHIye3d1bVH6xAF_vbXMAkiA2UpBGUTwh8KMWa3zNP6tVlDQ6SO58LqBnOZl-cOKFYyo4LGAnaGPF2vNqekMWdrwCGN8qEjO-hxUKcXGvNMNBUWQGYARJQbCAuZogqUL8qzqwUP1HQNybw_Je9QDDI1_FdGORGrR1LnAqlB18lhApn9ereEQL0FdTDGhyXokMEtKAy837uRCF29accLDv6fEY6lgfeQ4C-7xcCqdU6D2QL-6uVEFKyTJNn0n0TqSNB-toZF1PBiYU1csWon8WPRjxvrTPwRbgT-2XpEeIyDx6-g4UDgTAw1J3CTM-BUUZh4smy5LiH7iQAlKEyN_YTJjKgOavQ64xMWXor24Ru9YGaik-JhpTgLozUMCy5rUa-PetJ8-E7tG0mBxSeBGmbpC1uDQywmwC9gNJqs7VJMAyzJXCIAzAaxwE3rHeCeQpcjjpJtotHU5T3fWu2UEeEYSNJB-ExQfEsIHTWSDUrzqfQLZyj2T573HbneS5Cgskl9k1Tq3lu",
+    "created_at": "20250923_141729"
+  }
+}
