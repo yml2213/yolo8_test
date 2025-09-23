@@ -52,6 +52,8 @@ def paste_icon(bg: np.ndarray, icon_rgba: np.ndarray, scale_range=(0.5, 0.8), an
     out = bg.copy()
     H, W = out.shape[:2]
     icon = icon_rgba.copy()
+    if icon.ndim == 2:
+        icon = cv2.cvtColor(icon, cv2.COLOR_GRAY2BGRA)
     if icon.shape[2] == 3:
         # 合成 alpha
         a = np.full((icon.shape[0], icon.shape[1], 1), 255, np.uint8)
@@ -59,9 +61,13 @@ def paste_icon(bg: np.ndarray, icon_rgba: np.ndarray, scale_range=(0.5, 0.8), an
 
     # 缩放
     s = random.uniform(*scale_range)
-    new_w = max(8, int(W * s))
-    scale = new_w / icon.shape[1]
-    new_h = max(8, int(icon.shape[0] * scale))
+    ih, iw = icon.shape[:2]
+    # 既考虑宽也考虑高，确保缩放后能放得下
+    scale_w = (W * s) / max(1, iw)
+    scale_h = (H * s) / max(1, ih)
+    scale = min(scale_w, scale_h, 0.9)  # 不超过背景的 90%
+    new_w = max(8, int(iw * scale))
+    new_h = max(8, int(ih * scale))
     icon = cv2.resize(icon, (new_w, new_h), interpolation=cv2.INTER_AREA)
 
     # 旋转
@@ -70,8 +76,10 @@ def paste_icon(bg: np.ndarray, icon_rgba: np.ndarray, scale_range=(0.5, 0.8), an
     icon = cv2.warpAffine(icon, M, (new_w, new_h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
 
     # 位置
-    x = random.randint(0, W - new_w)
-    y = random.randint(0, H - new_h)
+    dx = max(0, W - new_w)
+    dy = max(0, H - new_h)
+    x = random.randint(0, dx) if dx > 0 else 0
+    y = random.randint(0, dy) if dy > 0 else 0
 
     b, g, r, a = cv2.split(icon)
     rgb = cv2.merge([b, g, r]).astype(np.float32)
@@ -139,4 +147,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

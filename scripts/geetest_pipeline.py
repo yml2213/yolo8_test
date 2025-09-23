@@ -200,6 +200,78 @@ def union_detect(image_bgr: np.ndarray, expect_n: int = 3) -> List[BBox]:
     return dedup
 
 
+def _extract_alpha_mask(img: np.ndarray) -> np.ndarray:
+    # 返回与 img 同尺寸的 0/255 掩码；无 alpha 时返回非零区域估计
+    if img.ndim == 3 and img.shape[2] == 4:
+        a = img[:, :, 3]
+        return (a > 10).astype(np.uint8) * 255
+    # 退化为强边缘作为掩码
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    e = cv2.Canny(cv2.GaussianBlur(g, (3, 3), 0), 60, 150)
+    return (e > 0).astype(np.uint8) * 255
+
+
+def template_match_one(big_bgr: np.ndarray, tpl_rgba_or_bgr: np.ndarray,
+                       scales: List[float] | None = None,
+                       angles: List[float] | None = None) -> Tuple[BBox | None, float]:
+    """基于边缘+alpha 掩码的多尺度多角度模板匹配，返回最佳框与得分。"""
+    if scales is None:
+        scales = [0.7, 0.8, 0.9, 1.0, 1.1]
+    if angles is None:
+        angles = [-10, -5, 0, 5, 10]
+
+    H, W = big_bgr.shape[:2]
+    big_gray = cv2.cvtColor(big_bgr, cv2.COLOR_BGR2GRAY)
+    big_edge = cv2.Canny(cv2.GaussianBlur(big_gray, (5, 5), 0), 60, 150)
+
+    best_score = -1.0
+    best_box: Optional[BBox] = None
+
+    # 保留原图（可能含 alpha）用于掩码
+    tpl_src = tpl_rgba_or_bgr
+    if tpl_src.ndim == 2:
+        tpl_src = cv2.cvtColor(tpl_src, cv2.COLOR_GRAY2BGRA)
+    if tpl_src.shape[2] == 3:
+        # 合成 alpha
+        a = np.full((tpl_src.shape[0], tpl_src.shape[1], 1), 255, np.uint8)
+        tpl_src = np.concatenate([tpl_src, a], axis=2)
+
+    h0, w0 = tpl_src.shape[:2]
+
+    for ang in angles:
+        # 旋转模板与掩码
+        M = cv2.getRotationMatrix2D((w0 / 2, h0 / 2), ang, 1.0)
+        tpl_rot = cv2.warpAffine(tpl_src, M, (w0, h0), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+        mask_rot = _extract_alpha_mask(tpl_rot)
+        tpl_rgb = cv2.cvtColor(tpl_rot, cv2.COLOR_BGRA2BGR)
+        tpl_gray0 = cv2.cvtColor(tpl_rgb, cv2.COLOR_BGR2GRAY)
+        tpl_edge0 = cv2.Canny(cv2.GaussianBlur(tpl_gray0, (3, 3), 0), 60, 150)
+
+        for s in scales:
+            tw, th = int(w0 * s), int(h0 * s)
+            if tw < 8 or th < 8:
+                continue
+            tpl_edge = cv2.resize(tpl_edge0, (tw, th), interpolation=cv2.INTER_AREA)
+            mask = cv2.resize(mask_rot, (tw, th), interpolation=cv2.INTER_NEAREST)
+            # 限制模板在图像范围内
+            if big_edge.shape[0] < tpl_edge.shape[0] or big_edge.shape[1] < tpl_edge.shape[1]:
+                continue
+            # 使用带掩码的 CCORR_NORMED，更鲁棒
+            res = cv2.matchTemplate(big_edge, tpl_edge, cv2.TM_CCORR_NORMED, mask=mask)
+            min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(res)
+            if max_val > best_score:
+                x1, y1 = max_loc[0], max_loc[1]
+                x2, y2 = x1 + tpl_edge.shape[1], y1 + tpl_edge.shape[0]
+                # 过滤异常过大/过小区域
+                area = (x2 - x1) * (y2 - y1)
+                if area < 0.001 * (W * H) or area > 0.25 * (W * H):
+                    continue
+                best_score = float(max_val)
+                best_box = BBox(x1, y1, x2, y2)
+
+    return best_box, best_score
+
+
 def crop(image: np.ndarray, bbox: BBox) -> np.ndarray:
     return image[bbox.y1 : bbox.y2, bbox.x1 : bbox.x2]
 
@@ -273,7 +345,8 @@ def visualize(image_bgr: np.ndarray, matches: List[dict]) -> np.ndarray:
 
 def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], device: str,
                    cls: Optional[OnnxClassifier] = None,
-                   det_mode: str = "union", cand_k: int = 6, save_cands: bool = False) -> dict:
+                   det_mode: str = "union", cand_k: int = 6, save_cands: bool = False,
+                   tpl_min_score: float = 0.5, cls_min_prob: float = 0.4) -> dict:
     meta_path = sample_dir / "meta.json"
     meta = json.loads(Path(meta_path).read_text(encoding="utf-8")) if meta_path.exists() else {}
 
@@ -295,7 +368,9 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
             print(f"[WARN] YOLO 检测失败，回退颜色检测：{e}")
             boxes = union_detect(big, expect_n=3)
     else:
-        if det_mode == "hsv":
+        if det_mode == "template":
+            boxes = []  # 模板匹配逐个 ques 直接生成 matches
+        elif det_mode == "hsv":
             boxes = color_detect(big, expect_n=3)
         elif det_mode == "edge":
             boxes = edge_detect(big, expect_n=3)
@@ -307,50 +382,65 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
         boxes = []
 
     matches: List[dict] = []
-    crops = [crop(big, b) for b in boxes]
-    if cls is None:
-        # 模板相似度匹配
-        scores = np.zeros((len(ques_imgs), len(crops)), dtype=np.float32)
-        for i, q in enumerate(ques_imgs):
-            for j, c in enumerate(crops):
-                scores[i, j] = match_icon(c, q)
-        used = set()
-        for i, q_path in enumerate(ques_list):
-            if len(crops) == 0:
-                break
-            j_best = int(np.argmax(scores[i]))
-            order = list(np.argsort(-scores[i]))
-            j_sel = next((j for j in order if j not in used), j_best)
-            used.add(j_sel)
-            b = boxes[j_sel]
+    # 模板匹配模式：逐个 ques 直接定位
+    if det_mode == "template":
+        for q_path, q_img in zip(ques_list, ques_imgs):
+            b, score = template_match_one(big, to_rgb3(q_img))
+            if b is None or score < tpl_min_score:
+                continue
             matches.append({
                 "ques": q_path.name,
                 "center": list(b.cxcy()),
                 "bbox": b.as_list(),
-                "score": float(scores[i, j_sel]),
+                "score": float(score),
             })
     else:
-        # ONNX 分类：先分类 ques 与 crops，再按类别名匹配
-        ques_pred = [cls.predict(q)[0] for q in ques_imgs]
-        crop_pred = [cls.predict(c) for c in crops]  # (idx, prob)
-        for i, q_path in enumerate(ques_list):
-            label_idx = ques_pred[i]
-            best = (-1.0, None, None)
-            for j, (idx, prob) in enumerate(crop_pred):
-                if idx != label_idx:
+        crops = [crop(big, b) for b in boxes]
+        if cls is None:
+        # 模板相似度匹配
+            scores = np.zeros((len(ques_imgs), len(crops)), dtype=np.float32)
+            for i, q in enumerate(ques_imgs):
+                for j, c in enumerate(crops):
+                    scores[i, j] = match_icon(c, q)
+            used = set()
+            for i, q_path in enumerate(ques_list):
+                if len(crops) == 0:
+                    break
+                j_best = int(np.argmax(scores[i]))
+                order = list(np.argsort(-scores[i]))
+                j_sel = next((j for j in order if j not in used), j_best)
+                used.add(j_sel)
+                b = boxes[j_sel]
+                matches.append({
+                    "ques": q_path.name,
+                    "center": list(b.cxcy()),
+                    "bbox": b.as_list(),
+                    "score": float(scores[i, j_sel]),
+                })
+        else:
+            # ONNX 分类：先分类 ques 与 crops，再按类别名匹配
+            ques_pred = [cls.predict(q)[0] for q in ques_imgs]
+            crop_pred = [cls.predict(c) for c in crops]  # (idx, prob)
+            for i, q_path in enumerate(ques_list):
+                label_idx = ques_pred[i]
+                best = (-1.0, None, None)
+                for j, (idx, prob) in enumerate(crop_pred):
+                    if idx != label_idx:
+                        continue
+                    if prob > best[0]:
+                        best = (prob, j, boxes[j])
+                if best[1] is None:
                     continue
-                if prob > best[0]:
-                    best = (prob, j, boxes[j])
-            if best[1] is None:
-                continue
-            prob, j_sel, b = best
-            matches.append({
-                "ques": q_path.name,
-                "center": list(b.cxcy()),
-                "bbox": b.as_list(),
-                "score": float(prob),
-                "class": cls.classes[label_idx],
-            })
+                prob, j_sel, b = best
+                if prob < cls_min_prob:
+                    continue
+                matches.append({
+                    "ques": q_path.name,
+                    "center": list(b.cxcy()),
+                    "bbox": b.as_list(),
+                    "score": float(prob),
+                    "class": cls.classes[label_idx],
+                })
 
     # 输出目录
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -374,6 +464,7 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
         "ques": [p.name for p in ques_list],
         "matches": matches,
         "meta": meta,
+        "det_mode": det_mode,
     }
     (out_dir / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result
@@ -387,9 +478,12 @@ def main():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--cls-onnx", default="", help="可选：分类器 ONNX 文件路径")
     parser.add_argument("--cls-classes", default="", help="可选：分类器 classes.txt 路径")
-    parser.add_argument("--det-mode", default="union", choices=["hsv", "edge", "union"], help="无YOLO时的候选检测模式")
+    parser.add_argument("--det-mode", default="union", choices=["hsv", "edge", "union", "template"], help="无YOLO时的检测模式：候选或模板匹配")
     parser.add_argument("--cand-k", type=int, default=6, help="保存候选数量上限（调试用）")
     parser.add_argument("--save-cands", action="store_true", help="保存候选框调试图 cands.jpg")
+    parser.add_argument("--tpl-min-score", type=float, default=0.5, help="模板匹配最小分数阈值")
+    parser.add_argument("--cls-min-prob", type=float, default=0.4, help="分类匹配最小概率阈值")
+    parser.add_argument("--fallback", default="", help="逗号分隔的后备检测模式列表，如 'template,union'，当命中少于3时逐个尝试")
     parser.add_argument("--limit", type=int, default=0, help="最多处理的样本数，0 表示全部")
     args = parser.parse_args()
 
@@ -416,7 +510,18 @@ def main():
         out_dir = out_root / p.name
         try:
             res = process_sample(p, out_dir, det_weights, args.device, cls=cls,
-                                 det_mode=args.det_mode, cand_k=args.cand_k, save_cands=args.save_cands)
+                                 det_mode=args.det_mode, cand_k=args.cand_k, save_cands=args.save_cands,
+                                 tpl_min_score=args.tpl_min_score, cls_min_prob=args.cls_min_prob)
+            # 后备尝试
+            if len(res.get("matches", [])) < 3 and not det_weights and args.fallback:
+                for fm in [m.strip() for m in args.fallback.split(',') if m.strip()]:
+                    if fm == res.get("det_mode"):
+                        continue
+                    res = process_sample(p, out_dir, det_weights, args.device, cls=cls,
+                                         det_mode=fm, cand_k=args.cand_k, save_cands=args.save_cands,
+                                         tpl_min_score=args.tpl_min_score, cls_min_prob=args.cls_min_prob)
+                    if len(res.get("matches", [])) >= 3:
+                        break
             summaries.append({"sample_id": p.name, "n_matches": len(res.get("matches", []))})
             print(f"[OK] {p.name}: 输出 -> {out_dir}")
         except Exception as e:

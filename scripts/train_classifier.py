@@ -76,6 +76,7 @@ def main():
     parser.add_argument("--no-onnx", action="store_true")
     parser.add_argument("--no-pretrained", action="store_true", help="不加载预训练权重（离线/无网环境建议开启）")
     parser.add_argument("--augment", action="store_true", help="启用数据增强（建议合成或样本少时使用）")
+    parser.add_argument("--export-only", action="store_true", help="仅加载最优权重并导出 ONNX，不进行训练")
     args = parser.parse_args()
     # 解析设备：避免在默认值处引用 torch（函数内有 import torch.onnx 会导致局部遮蔽）
     if args.device is None:
@@ -88,51 +89,66 @@ def main():
 
     classes, train_loader, val_loader = build_loaders(args.data, batch=args.batch, augment=args.augment)
     model = create_model(args.arch, num_classes=len(classes), pretrained=not args.no_pretrained).to(args.device)
-    optimizer = torch.optim.SGD(model.parameters(), lr=args.lr, momentum=0.9, weight_decay=1e-3)
-    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=7, gamma=0.1)
-    loss_fn = nn.CrossEntropyLoss()
-
     args.out.mkdir(parents=True, exist_ok=True)
-    best_acc = 0.0
-    for epoch in range(args.epochs):
-        model.train()
-        total, correct, total_loss = 0, 0, 0.0
-        for x, y in tqdm(train_loader, desc=f"Train {epoch}"):
-            x, y = x.to(args.device), y.to(args.device)
-            out = model(x)
-            loss = loss_fn(out, y)
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-            total_loss += float(loss.item()) * x.size(0)
-            pred = out.argmax(1)
-            correct += (pred == y).sum().item()
-            total += x.size(0)
-        train_acc = correct / max(1, total)
 
-        model.eval()
-        v_total, v_correct, v_loss = 0, 0, 0.0
-        with torch.no_grad():
-            for x, y in tqdm(val_loader, desc=f"Eval  {epoch}"):
+    if not args.export_only:
+        optimizer = torch.optim.SGD(model.parameters(), lr=args.lr, momentum=0.9, weight_decay=1e-3)
+        scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=7, gamma=0.1)
+        loss_fn = nn.CrossEntropyLoss()
+
+        best_acc = 0.0
+        for epoch in range(args.epochs):
+            model.train()
+            total, correct, total_loss = 0, 0, 0.0
+            for x, y in tqdm(train_loader, desc=f"Train {epoch}"):
                 x, y = x.to(args.device), y.to(args.device)
                 out = model(x)
                 loss = loss_fn(out, y)
-                v_loss += float(loss.item()) * x.size(0)
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+                total_loss += float(loss.item()) * x.size(0)
                 pred = out.argmax(1)
-                v_correct += (pred == y).sum().item()
-                v_total += x.size(0)
-        val_acc = v_correct / max(1, v_total)
-        scheduler.step()
-        print(f"epoch {epoch}: train_acc={train_acc:.3f} val_acc={val_acc:.3f}")
+                correct += (pred == y).sum().item()
+                total += x.size(0)
+            train_acc = correct / max(1, total)
 
-        if val_acc > best_acc:
-            best_acc = val_acc
-            torch.save(model.state_dict(), args.out / "best_classifier.pt")
+            model.eval()
+            v_total, v_correct, v_loss = 0, 0, 0.0
+            with torch.no_grad():
+                for x, y in tqdm(val_loader, desc=f"Eval  {epoch}"):
+                    x, y = x.to(args.device), y.to(args.device)
+                    out = model(x)
+                    loss = loss_fn(out, y)
+                    v_loss += float(loss.item()) * x.size(0)
+                    pred = out.argmax(1)
+                    v_correct += (pred == y).sum().item()
+                    v_total += x.size(0)
+            val_acc = v_correct / max(1, v_total)
+            scheduler.step()
+            print(f"epoch {epoch}: train_acc={train_acc:.3f} val_acc={val_acc:.3f}")
+
+            if val_acc > best_acc:
+                best_acc = val_acc
+                torch.save(model.state_dict(), args.out / "best_classifier.pt")
 
     # 保存类别名称
     with open(args.out / "classes.txt", "w", encoding="utf-8") as f:
         for name in classes:
             f.write(name + "\n")
+
+    # 在导出之前始终优先加载最佳权重（若存在）
+    best_pt = args.out / "best_classifier.pt"
+    if best_pt.exists():
+        try:
+            state = torch.load(best_pt, map_location=args.device)
+            if isinstance(state, dict) and "state_dict" in state:
+                model.load_state_dict(state["state_dict"])  # 兼容旧式checkpoint
+            else:
+                model.load_state_dict(state)
+            print("已加载最佳权重进行导出：", best_pt)
+        except Exception as e:
+            print("加载最佳权重失败，继续使用当前模型：", e)
 
     if not args.no_onnx:
         try:

@@ -11,3 +11,4 @@ wheels/
 .venv
 .idea
 .vscode
+classify_images_synth

@@ -12,6 +12,7 @@ dependencies = [
     "pillow",
     "opencv-python",
     "onnxruntime",
+    "onnx",
     "pyyaml",
     "tqdm",
 ]
