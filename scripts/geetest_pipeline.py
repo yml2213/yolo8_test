@@ -346,7 +346,9 @@ def visualize(image_bgr: np.ndarray, matches: List[dict]) -> np.ndarray:
 def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], device: str,
                    cls: Optional[OnnxClassifier] = None,
                    det_mode: str = "union", cand_k: int = 6, save_cands: bool = False,
-                   tpl_min_score: float = 0.5, cls_min_prob: float = 0.4) -> dict:
+                   tpl_min_score: float = 0.5, cls_min_prob: float = 0.4,
+                   tpl_scales: Optional[List[float]] = None,
+                   tpl_angles: Optional[List[float]] = None) -> dict:
     meta_path = sample_dir / "meta.json"
     meta = json.loads(Path(meta_path).read_text(encoding="utf-8")) if meta_path.exists() else {}
 
@@ -385,7 +387,7 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
     # 模板匹配模式：逐个 ques 直接定位
     if det_mode == "template":
         for q_path, q_img in zip(ques_list, ques_imgs):
-            b, score = template_match_one(big, to_rgb3(q_img))
+            b, score = template_match_one(big, to_rgb3(q_img), scales=tpl_scales, angles=tpl_angles)
             if b is None or score < tpl_min_score:
                 continue
             matches.append({
@@ -484,6 +486,8 @@ def main():
     parser.add_argument("--tpl-min-score", type=float, default=0.5, help="模板匹配最小分数阈值")
     parser.add_argument("--cls-min-prob", type=float, default=0.4, help="分类匹配最小概率阈值")
     parser.add_argument("--fallback", default="", help="逗号分隔的后备检测模式列表，如 'template,union'，当命中少于3时逐个尝试")
+    parser.add_argument("--tpl-scales", default="", help="模板匹配的缩放列表，如 '0.7,0.8,0.9,1.0,1.1'，留空用默认")
+    parser.add_argument("--tpl-angles", default="", help="模板匹配的角度列表（度），如 '-10,-5,0,5,10'，留空用默认")
     parser.add_argument("--limit", type=int, default=0, help="最多处理的样本数，0 表示全部")
     args = parser.parse_args()
 
@@ -505,13 +509,32 @@ def main():
             raise ValueError("使用 --cls-onnx 时需同时提供 --cls-classes")
         cls = OnnxClassifier(args.cls_onnx, args.cls_classes)
 
+    # 解析模板 scales/angles
+    def _parse_floats(s: str) -> Optional[List[float]]:
+        if not s:
+            return None
+        vals: List[float] = []
+        for part in s.split(','):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                vals.append(float(part))
+            except ValueError:
+                pass
+        return vals or None
+
+    tpl_scales = _parse_floats(args.tpl_scales)
+    tpl_angles = _parse_floats(args.tpl_angles)
+
     summaries = []
     for p in items:
         out_dir = out_root / p.name
         try:
             res = process_sample(p, out_dir, det_weights, args.device, cls=cls,
                                  det_mode=args.det_mode, cand_k=args.cand_k, save_cands=args.save_cands,
-                                 tpl_min_score=args.tpl_min_score, cls_min_prob=args.cls_min_prob)
+                                 tpl_min_score=args.tpl_min_score, cls_min_prob=args.cls_min_prob,
+                                 tpl_scales=tpl_scales, tpl_angles=tpl_angles)
             # 后备尝试
             if len(res.get("matches", [])) < 3 and not det_weights and args.fallback:
                 for fm in [m.strip() for m in args.fallback.split(',') if m.strip()]:
@@ -519,10 +542,21 @@ def main():
                         continue
                     res = process_sample(p, out_dir, det_weights, args.device, cls=cls,
                                          det_mode=fm, cand_k=args.cand_k, save_cands=args.save_cands,
-                                         tpl_min_score=args.tpl_min_score, cls_min_prob=args.cls_min_prob)
+                                         tpl_min_score=args.tpl_min_score, cls_min_prob=args.cls_min_prob,
+                                         tpl_scales=tpl_scales, tpl_angles=tpl_angles)
                     if len(res.get("matches", [])) >= 3:
                         break
-            summaries.append({"sample_id": p.name, "n_matches": len(res.get("matches", []))})
+            # 汇总信息
+            avg_score = 0.0
+            ms = res.get("matches", [])
+            if ms:
+                avg_score = sum(float(m.get("score", 0.0)) for m in ms) / len(ms)
+            summaries.append({
+                "sample_id": p.name,
+                "n_matches": len(ms),
+                "avg_score": round(avg_score, 4),
+                "mode": res.get("det_mode", args.det_mode),
+            })
             print(f"[OK] {p.name}: 输出 -> {out_dir}")
         except Exception as e:
             print(f"[ERR] {p.name}: {e}")
@@ -531,6 +565,16 @@ def main():
     # 写汇总
     out_root.mkdir(parents=True, exist_ok=True)
     (out_root / "summary.json").write_text(json.dumps(summaries, ensure_ascii=False, indent=2), encoding="utf-8")
+    # 追加 CSV，便于表格查看
+    try:
+        import csv
+        with open(out_root / "summary.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["sample_id", "n_matches", "avg_score", "mode"])
+            for r in summaries:
+                w.writerow([r.get("sample_id"), r.get("n_matches"), r.get("avg_score", ""), r.get("mode", "")])
+    except Exception:
+        pass
     print(f"完成：{len(summaries)} 个样本，详情见 {out_root}")
 
 

@@ -71,5 +71,58 @@ uv run python scripts/geetest_pipeline.py --root data/geetest_icon --out runs/ge
 
 
 
-数据侧 和 分类侧 已经可以了, 但是 定位侧 还有问题
-定位需要 yolo训训练吗?  还是需要什么  目前的这几个都不好
+已按你的需求完成两项增强，并附使用教程。
+
+  增强内容
+
+  - geetest_pipeline 模板匹配可调参数
+      - 新增参数：
+          - --tpl-scales '0.7,0.8,0.9,1.0,1.1' 自定义缩放列表
+          - --tpl-angles '-10,-5,0,5,10' 自定义旋转角度列表（度）
+          - --tpl-min-score 最小匹配分（默认 0.5）
+          - --cls-min-prob 分类最小概率（默认 0.4）
+          - --fallback 'template,union' 命中不足 3 时依次尝试
+      - 结果汇总新增 CSV：
+          - runs/geetest_infer/summary.csv，包含 sample_id、n_matches、avg_score、mode
+  - 一键“导出YOLO→训练→评估”脚本支持透传模板参数
+      - scripts/oneclick_train_detector.py 新增：
+          - --tpl-scales, --tpl-angles 传给模板生成与评估
+          - 评估阶段仍使用 YOLO + 分类器，并在命中不足时 fallback 到 template
+
+  使用教程
+
+  - 一键执行（推荐，包含模板定位→导出数据集→训练YOLO→评估→统计）
+      - uv run python scripts/oneclick_train_detector.py --generate-template --tpl-min-score 0.6 --tpl-scales "0.7,0.8,0.9,1.0,1.1" --tpl-angles "-10,-5,0,5,10" --epochs 100 --device cpu
+      - 参数说明：
+          - --generate-template: 先用模板模式生成 runs/geetest_infer（你也可跳过此步，使用已有结果）
+          - --tpl-min-score: 模板匹配分阈值（越高框越准，但可能漏）
+          - --tpl-scales/--tpl-angles: 控制模板搜索范围（场景差异大时可适当加宽，例如 scales 到 0.6–1.3，angles 到 ±15）
+          - 训练参数：--weights yolov8n.pt（默认），--epochs 100，--imgsz 640，--batch 16，--device cpu|cuda:0|mps
+          - 评估结果目录：runs/geetest_infer_yolo（含 summary.json 和 summary.csv）
+  - 单独评估 pipeline（跳过训练，观察参数效果）
+      - 模板定位（直接看参数影响）：
+          - uv run python scripts/geetest_pipeline.py --root data/geetest_icon --out runs/geetest_infer --det-mode template --tpl-min-score 0.6 --tpl-scales "0.7,0.8,0.9,1.0,1.1" --tpl-angles "-10,-5,0,5,10" --save-cands
+      - YOLO + 分类器（模板兜底）：
+          - uv run python scripts/geetest_pipeline.py --root data/geetest_icon --out runs/geetest_infer_yolo --det-weights runs/detect/train/weights/best.pt --cls-onnx models/best_classifier.onnx --cls-classes models/classes.txt
+  --save-cands --fallback template --tpl-scales "0.7,0.8,0.9,1.0,1.1" --tpl-angles "-10,-5,0,5,10"
+
+  如何调参
+
+  - 若模板仍偶发偏移：
+      - 提高 --tpl-min-score 到 0.55–0.65 过滤弱匹配；
+      - 略加宽 --tpl-scales（如 0.6–1.3）与 --tpl-angles（如 ±15）；
+      - 使用 --fallback union 增加成功率。
+  - YOLO 训练收敛后应作为主定位器，模板作兜底：
+      - 召回仍低时，继续采集扩充或少量人工修正伪标签再重训。
+
+  产物与检查
+
+  - 导出数据集：yolo_icon_dataset/（images/labels 与 yolo_icon.yaml）
+  - YOLO权重：runs/detect/train/weights/best.pt
+  - 评估输出：runs/geetest_infer_yolo/vis.jpg、cands.jpg、result.json、summary.{json,csv}
+  - 全局统计（可选）：uv run python scripts/analyze_infer_results.py --root runs/geetest_infer_yolo
+
+  需要我再加一个 ORB/SIFT 特征点定位模式（对强纹理背景有优势）作为额外备选吗？也可以把 geetest_pipeline 的 scales/angles 默认范围写入 具体实施计划.md 方便团队协作。
+
+
+
