@@ -115,18 +115,24 @@ def color_detect(image_bgr: np.ndarray, expect_n: int = 3) -> List[BBox]:
 
     cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     cands: List[Tuple[BBox, int]] = []
+    img_area = h * w
     for c in cnts:
         x, y, w0, h0 = cv2.boundingRect(c)
         bbox = BBox(x, y, x + w0, y + h0)
         area = bbox.area()
-        if area < 400:  # 过滤太小的噪声
+        # 面积约束：过滤太小或过大的块（过大多为背景合并导致）
+        if area < 400 or area > 0.08 * img_area:
+            continue
+        # 形状约束：极端细长/扁平的区域剔除
+        aspect = w0 / max(1, h0)
+        if aspect < 0.5 or aspect > 1.8:
             continue
         # 填充率过滤
         rect_mask = np.zeros((h, w), dtype=np.uint8)
         cv2.drawContours(rect_mask, [c], -1, color=255, thickness=-1)
         fill = rect_mask[y : y + h0, x : x + w0].sum() / 255
         fill_ratio = fill / max(1, area)
-        if fill_ratio < 0.25:
+        if fill_ratio < 0.15:
             continue
         cands.append((bbox, area))
 
@@ -272,6 +278,55 @@ def template_match_one(big_bgr: np.ndarray, tpl_rgba_or_bgr: np.ndarray,
     return best_box, best_score
 
 
+def _to_gray(img: np.ndarray) -> np.ndarray:
+    if img.ndim == 2:
+        return img
+    return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+
+def orb_match_one(big_bgr: np.ndarray, tpl_rgba_or_bgr: np.ndarray, nfeatures: int = 800) -> Tuple[BBox | None, float]:
+    # 基于 ORB + BFMatcher + RANSAC 估计单应性，返回透视变换后的包围框与内点比作为分数
+    tpl = tpl_rgba_or_bgr
+    if tpl.ndim == 2:
+        tpl = cv2.cvtColor(tpl, cv2.COLOR_GRAY2BGRA)
+    if tpl.shape[2] == 3:
+        a = np.full((tpl.shape[0], tpl.shape[1], 1), 255, np.uint8)
+        tpl = np.concatenate([tpl, a], axis=2)
+    mask = _extract_alpha_mask(tpl)
+    tpl_bgr = cv2.cvtColor(tpl, cv2.COLOR_BGRA2BGR)
+
+    g_big = _to_gray(big_bgr)
+    g_tpl = _to_gray(tpl_bgr)
+    orb = cv2.ORB_create(nfeatures=nfeatures)
+    kp1, des1 = orb.detectAndCompute(g_tpl, mask)
+    kp2, des2 = orb.detectAndCompute(g_big, None)
+    if des1 is None or des2 is None or len(kp1) < 6 or len(kp2) < 6:
+        return None, 0.0
+    bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=False)
+    matches = bf.knnMatch(des1, des2, k=2)
+    good = []
+    for m, n in matches:
+        if m.distance < 0.75 * n.distance:
+            good.append(m)
+    if len(good) < 6:
+        return None, 0.0
+    src_pts = np.float32([kp1[m.queryIdx].pt for m in good]).reshape(-1, 1, 2)
+    dst_pts = np.float32([kp2[m.trainIdx].pt for m in good]).reshape(-1, 1, 2)
+    H, mask_inl = cv2.findHomography(src_pts, dst_pts, cv2.RANSAC, 5.0)
+    if H is None or mask_inl is None or mask_inl.sum() < 6:
+        return None, 0.0
+    h0, w0 = g_tpl.shape[:2]
+    corners = np.float32([[0, 0], [w0, 0], [w0, h0], [0, h0]]).reshape(-1, 1, 2)
+    proj = cv2.perspectiveTransform(corners, H).reshape(-1, 2)
+    x1 = int(np.clip(proj[:, 0].min(), 0, g_big.shape[1] - 1))
+    y1 = int(np.clip(proj[:, 1].min(), 0, g_big.shape[0] - 1))
+    x2 = int(np.clip(proj[:, 0].max(), 0, g_big.shape[1] - 1))
+    y2 = int(np.clip(proj[:, 1].max(), 0, g_big.shape[0] - 1))
+    bb = BBox(x1, y1, x2, y2)
+    score = float(mask_inl.mean())  # 内点比例作为粗略分数
+    return bb, score
+
+
 def crop(image: np.ndarray, bbox: BBox) -> np.ndarray:
     return image[bbox.y1 : bbox.y2, bbox.x1 : bbox.x2]
 
@@ -372,6 +427,8 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
     else:
         if det_mode == "template":
             boxes = []  # 模板匹配逐个 ques 直接生成 matches
+        elif det_mode == "orb":
+            boxes = []
         elif det_mode == "hsv":
             boxes = color_detect(big, expect_n=3)
         elif det_mode == "edge":
@@ -389,6 +446,17 @@ def process_sample(sample_dir: Path, out_dir: Path, det_weights: Optional[str], 
         for q_path, q_img in zip(ques_list, ques_imgs):
             b, score = template_match_one(big, to_rgb3(q_img), scales=tpl_scales, angles=tpl_angles)
             if b is None or score < tpl_min_score:
+                continue
+            matches.append({
+                "ques": q_path.name,
+                "center": list(b.cxcy()),
+                "bbox": b.as_list(),
+                "score": float(score),
+            })
+    elif det_mode == "orb":
+        for q_path, q_img in zip(ques_list, ques_imgs):
+            b, score = orb_match_one(big, to_rgb3(q_img), nfeatures=args.orb_nfeatures if 'args' in globals() else 800)
+            if b is None:
                 continue
             matches.append({
                 "ques": q_path.name,
@@ -480,7 +548,7 @@ def main():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--cls-onnx", default="", help="可选：分类器 ONNX 文件路径")
     parser.add_argument("--cls-classes", default="", help="可选：分类器 classes.txt 路径")
-    parser.add_argument("--det-mode", default="union", choices=["hsv", "edge", "union", "template"], help="无YOLO时的检测模式：候选或模板匹配")
+    parser.add_argument("--det-mode", default="union", choices=["hsv", "edge", "union", "template", "orb"], help="无YOLO时的检测模式：候选/模板/特征点")
     parser.add_argument("--cand-k", type=int, default=6, help="保存候选数量上限（调试用）")
     parser.add_argument("--save-cands", action="store_true", help="保存候选框调试图 cands.jpg")
     parser.add_argument("--tpl-min-score", type=float, default=0.5, help="模板匹配最小分数阈值")
@@ -488,6 +556,7 @@ def main():
     parser.add_argument("--fallback", default="", help="逗号分隔的后备检测模式列表，如 'template,union'，当命中少于3时逐个尝试")
     parser.add_argument("--tpl-scales", default="", help="模板匹配的缩放列表，如 '0.7,0.8,0.9,1.0,1.1'，留空用默认")
     parser.add_argument("--tpl-angles", default="", help="模板匹配的角度列表（度），如 '-10,-5,0,5,10'，留空用默认")
+    parser.add_argument("--orb-nfeatures", type=int, default=800, help="ORB 特征点数量（越多越稳也越慢）")
     parser.add_argument("--limit", type=int, default=0, help="最多处理的样本数，0 表示全部")
     args = parser.parse_args()
 

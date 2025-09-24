@@ -35,6 +35,9 @@ def main():
     parser.add_argument("--bank", type=Path, default=Path("data/ques_bank"))
     parser.add_argument("--out", type=Path, default=Path("yolo_icon_dataset"))
     parser.add_argument("--split", type=float, default=0.9, help="训练集占比")
+    parser.add_argument("--min-matches", type=int, default=1, help="仅导出匹配数不少于该值的样本")
+    parser.add_argument("--mode-filter", type=str, default="template", help="仅导出 result.json 中 det_mode 等于该值的样本，空字符串表示不过滤")
+    parser.add_argument("--min-score", type=float, default=0.0, help="仅保留单个框 score≥该阈值的匹配，其他丢弃")
     parser.add_argument("--class-mode", choices=["one", "per-class"], default="one", help="one=单类icon，per-class=按题库中文类名")
     args = parser.parse_args()
 
@@ -67,10 +70,14 @@ def main():
 
     # 遍历样本
     n_train = int(len(samples) * args.split)
+    kept = 0
     for i, f in enumerate(samples):
         data = json.load(open(f, "r", encoding="utf-8"))
         sid = data.get("sample_id")
         meta = data.get("meta", {})
+        mode = data.get("det_mode", "")
+        if args.mode_filter and mode != args.mode_filter:
+            continue
         imgs_name = meta.get("imgs", "imgs.jpg")
         ques_urls = meta.get("ques_urls", [])
         img_src = args.data_root / sid / imgs_name
@@ -93,8 +100,11 @@ def main():
         shutil.copyfile(img_src, img_dst)
 
         # 写标签
+        matches = [m for m in data.get("matches", []) if float(m.get("score", 0.0)) >= args.min_score]
+        if len(matches) < args.min_matches:
+            continue
         lines: List[str] = []
-        for j, m in enumerate(data.get("matches", [])):
+        for j, m in enumerate(matches):
             x1, y1, x2, y2 = m.get("bbox", [0, 0, 0, 0])
             if args.class_mode == "one":
                 cid = 0
@@ -112,6 +122,7 @@ def main():
                     cid = 0
             lines.append(_yolo_line(int(x1), int(y1), int(x2), int(y2), W, H, cid))
         lb_dst.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        kept += 1
 
     # 写 data.yaml 与 classes.txt
     data_yaml = args.out / ("yolo_icon.yaml" if args.class_mode == "one" else "yolo_icon_multi.yaml")
@@ -126,6 +137,8 @@ def main():
     (args.out / "classes.txt").write_text("\n".join(class_names) + "\n", encoding="utf-8")
 
     print("导出完成：")
+    print(" - 过滤条件：min_matches=", args.min_matches)
+    print(" - 保留样本：", kept)
     print(" - 训练图片：", len(list(img_tr.glob('*.jpg'))))
     print(" - 验证图片：", len(list(img_va.glob('*.jpg'))))
     print(" - 类别数：", len(class_names))
@@ -134,4 +147,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

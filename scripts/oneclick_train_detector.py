@@ -27,7 +27,10 @@ def main():
 
     # 导出与训练
     parser.add_argument("--dataset-out", type=Path, default=Path("yolo_icon_dataset"))
+    parser.add_argument("--min-matches", type=int, default=1, help="导出YOLO数据时保留匹配数≥该值的样本")
     parser.add_argument("--class-mode", choices=["one", "per-class"], default="one")
+    parser.add_argument("--mode-filter", default="template", help="导出YOLO时筛选 result.json 的 det_mode，默认 template")
+    parser.add_argument("--min-score", type=float, default=0.0, help="导出YOLO时保留 score≥该阈值的框")
     parser.add_argument("--weights", default="yolov8n.pt")
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--imgsz", type=int, default=640)
@@ -44,7 +47,7 @@ def main():
     py = sys.executable
 
     # 0) 可选：用模板模式生成/刷新定位结果
-    if args.generate-template:
+    if args.generate_template:
         cmd = [
             py, "scripts/geetest_pipeline.py",
             "--root", str(args.data_root),
@@ -55,9 +58,11 @@ def main():
         if args.template_limit:
             cmd += ["--limit", str(args.template_limit)]
         if args.tpl_scales:
-            cmd += ["--tpl-scales", args.tpl_scales]
+            cmd += [f"--tpl-scales={args.tpl_scales}"]
         if args.tpl_angles:
-            cmd += ["--tpl-angles", args.tpl_angles]
+            cmd += [f"--tpl-angles={args.tpl_angles}"]
+        # 生成模板时也尝试兜底，提高命中覆盖
+        cmd += ["--fallback", "union"]
         run(cmd)
 
     # 1) 从模板结果导出YOLO数据
@@ -68,6 +73,9 @@ def main():
         "--bank", str(args.bank),
         "--out", str(args.dataset_out),
         "--class-mode", args.class_mode,
+        "--mode-filter", args.mode_filter,
+        "--min-score", str(args.min_score),
+        "--min-matches", str(args.min_matches),
     ])
 
     # 2) 训练YOLO检测器
@@ -94,9 +102,9 @@ def main():
         "--save-cands",
     ]
     if args.tpl_scales:
-        eval_cmd += ["--tpl-scales", args.tpl_scales]
+        eval_cmd += [f"--tpl-scales={args.tpl_scales}"]
     if args.tpl_angles:
-        eval_cmd += ["--tpl-angles", args.tpl_angles]
+        eval_cmd += [f"--tpl-angles={args.tpl_angles}"]
     if args.eval_limit:
         eval_cmd += ["--limit", str(args.eval_limit)]
     # 分类器（若存在）
